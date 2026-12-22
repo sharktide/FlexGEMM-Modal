@@ -18,7 +18,8 @@ from .sparse_submanifold_conv_fwd_masked_implicit_gemm import sparse_submanifold
     'valid_kernel_seg': lambda args: args['valid_kernel_seg'](args['B1']),
     'HAS_BIAS': lambda args: args['bias'] is not None,
 })
-@triton.jit
+# N varies per mesh; retain LOGN in the autotuning key, not the JIT key.
+@triton.jit(do_not_specialize=['N', 'LOGN'])
 def sparse_submanifold_conv_fwd_masked_implicit_gemm_splitk_kernel(
     input,
     weight,
@@ -27,7 +28,7 @@ def sparse_submanifold_conv_fwd_masked_implicit_gemm_splitk_kernel(
     sorted_idx,
     output,
     # Tensor dimensions
-    N, LOGN, Ci, Co, V: tl.constexpr,
+    N, LOGN, Ci: tl.constexpr, Co: tl.constexpr, V: tl.constexpr,
     # Meta-parameters
     B1: tl.constexpr,   # Block size for N dimension
     B2: tl.constexpr,   # Block size for Co dimension
@@ -101,7 +102,7 @@ def sparse_submanifold_conv_fwd_masked_implicit_gemm_splitk_kernel(
     # Write back the block of the output matrix with masks.
     out_offset_n = offset_sorted_n
     out_offset_co = block_id_co * B2 + tl.arange(0, B2)
-    out_ptr = output + block_id_k * N * Co + (out_offset_n[:, None].to(tl.int64) * Co + out_offset_co[None, :])
+    out_ptr = output + block_id_k.to(tl.int64) * N * Co + (out_offset_n[:, None].to(tl.int64) * Co + out_offset_co[None, :])
     out_mask = n_mask[:, None] & (out_offset_co[None, :] < Co)
     tl.store(out_ptr, accumulator, mask=out_mask)
 
