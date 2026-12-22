@@ -16,7 +16,8 @@ from . import config
     'valid_kernel_seg': lambda args: args['valid_kernel_seg'](args['B1']),
     'HAS_BIAS': lambda args: args['bias'] is not None,
 })
-@triton.jit
+# N varies per mesh; retain LOGN in the autotuning key, not the JIT key.
+@triton.jit(do_not_specialize=['N', 'LOGN'])
 def sparse_submanifold_conv_fwd_masked_implicit_gemm_kernel(
     input,
     weight,
@@ -25,7 +26,7 @@ def sparse_submanifold_conv_fwd_masked_implicit_gemm_kernel(
     sorted_idx,
     output,
     # Tensor dimensions
-    N, LOGN, Ci, Co, V: tl.constexpr,
+    N, LOGN, Ci: tl.constexpr, Co: tl.constexpr, V: tl.constexpr,
     # Meta-parameters
     B1: tl.constexpr,   # Block size for N dimension
     B2: tl.constexpr,   # Block size for Co dimension

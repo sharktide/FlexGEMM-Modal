@@ -382,8 +382,12 @@ def save_autotune_cache(path=None):
                 cache = json.load(f)
         else:
             cache = {}
-        # Merge existing cache with new cache
-        cache.update(get_autotune_cache())
+        # Preserve tuning entries learned by other workers for the same GPU.
+        # Replacing the entire device map loses previously tuned shape buckets.
+        for device, modules in get_autotune_cache().items():
+            device_cache = cache.setdefault(device, {})
+            for name, configs in modules.items():
+                device_cache.setdefault(name, {}).update(configs)
 
         tmp_path = path + ".tmp"
         with open(tmp_path, 'w') as f:
